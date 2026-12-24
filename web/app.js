@@ -166,7 +166,6 @@ function whenLine(r) {
   if (c.no.length) t.push(`${names(c.no)} after 3 years`);
   return cap(t.join(', '));
 }
-const RULE = { care: 70, niva: 31, hdfc: 30 };
 function drawPlans() {
   const R = rank(), e = early(), I = ills(), d = !!I.length, n = [];
   $('mh').textContent = 'Three plans for your father';
@@ -182,7 +181,7 @@ function drawPlans() {
   $('mnote').replaceChildren(...n.map(t => el('p', { className: 'note', textContent: t })));
   $('allnote').hidden = true;
   $('planbox').replaceChildren(...R.map((r, i) => {
-    const p = r.p, best = !i && !r.over && !(p.accepts && breaksRule()) && r.miss < 1 && (!e || cov(r.k).yes.length > 0), pg = r.on ? p.page : RULE[r.k];
+    const p = r.p, best = !i && !r.over && !(p.accepts && breaksRule()) && r.miss < 1 && (!e || cov(r.k).yes.length > 0);
     return el('article', { className: 'plan' + (best ? ' best' : '') },
       el('div', {}, best ? el('span', { className: 'tag', textContent: 'Best for him' }) : null, el('h3', { textContent: p.name }), el('p', { className: 'by', textContent: p.by }),
         d ? el('p', { className: 'when', textContent: whenLine(r) }) : null),
@@ -191,8 +190,10 @@ function drawPlans() {
       el('p', { className: 'why' }, el('b', { textContent: 'Why this plan? ' }), why(r, i)),
       el('ul', {}, ...[accepts(r.k, p), r.on ? checkLine(r.k, p) : null, r.on ? `${rs(p.add)} a year of this price is for early ${I.length === 1 && I[0] !== 'other' ? names(I) + ' ' : ''}cover. ${p.keep}` : null].filter(Boolean).map(t => el('li', { textContent: t }))),
       el('div', { className: 'row' }, el('button', { className: 'btn' + (best ? ' go' : ''), type: 'button', textContent: 'Buy this plan', onclick: () => { S.buy = r.k; go('buy'); } }), el('button', { className: 'btn', type: 'button', textContent: 'Ask AI about it', onclick: () => { S.plan = r.k; go('ask'); } }),
-        d ? el('button', { className: 'link', type: 'button', textContent: `See the policy line, page ${pg}`, onclick: () => openPage(r.k, pg, r.on ? earlyQ(r.k) : 'excluded until the expiry of 36 months') }) : null));
+        pdfButton(r.k)));
   }));
+  if (!S.doc || !docPicked) S.doc = R[0].k;
+  drawSide();
 }
 $('all').onclick = () => { $('allnote').hidden = false; };
 
@@ -209,22 +210,123 @@ function checkQuote(k, page, text) { // is the line really in the policy?
   for (let i = 1; i < P.length; i++) if (norm(P[i - 1] + P[i]).includes(n)) return i;
   return null;
 }
-function openPage(k, page, quote) { // the line with a little text around it. The whole page is one tap away.
+function openPage(k, page, quote) { // the line with a little text around it. The PDF is one tap away.
   if (!POL?.[k]) return;
   const t = POL[k].pages[page - 1] || '', box = $('pgt'), all = $('pgall');
-  const parts = (quote || '').match(/[\p{L}\p{N}]+/gu), m = parts && t.match(new RegExp(parts.join('[^\\p{L}\\p{N}]*'), 'iu'));
+  const parts = (quote || '').match(/[\p{L}\p{N}]+/gu), m = parts && t.match(new RegExp(parts.join('[^\\p{L}\\p{N}]*') + '%?', 'iu'));
   const draw = near => {
     if (!m) return void (box.textContent = t);
     const end = m.index + m[0].length, from = near ? t.lastIndexOf(' ', Math.max(0, m.index - 220)) + 1 : 0, cut = near ? t.indexOf(' ', Math.min(t.length, end + 220)) : -1, to = cut < 0 ? t.length : cut;
-    const tidy = x => near ? x.replace(/\s+/g, ' ') : x; // line breaks from the PDF only matter on the whole page
+    const tidy = x => x.replace(/\s+/g, ' ');
     box.replaceChildren((from ? '… ' : '') + tidy(t.slice(from, m.index)), el('mark', { textContent: tidy(m[0]) }), tidy(t.slice(end, to)) + (to < t.length ? ' …' : ''));
   };
   $('pgh').textContent = `${label(k)}, page ${page}`;
-  all.hidden = !m; all.onclick = () => { draw(false); all.hidden = true; box.querySelector('mark').scrollIntoView({ block: 'center' }); };
-  draw(true); $('dlg').showModal(); $('dlg').scrollTop = 0;
+  popUp(false);
+  all.onclick = () => { popUp(true, k); bigPdf.show(k, page, quote); };
+  draw(!!m); $('dlg').showModal(); $('dlg').scrollTop = 0;
+}
+function popUp(pdf, k) { // the pop-up shows either a few lines of text or the PDF
+  $('dlg').classList.toggle('big', pdf); if (pdf) $('pgh').textContent = `${label(k)} policy`; $('pgv').hidden = !pdf; $('pgt').hidden = $('pgall').hidden = pdf;
 }
 $('cl').onclick = () => $('dlg').close();
 const label = k => k === 'all' ? 'All three plans' : PLANS[k]?.short || POL?.[k]?.name || k;
+
+/* ---------- the policy PDF ----------
+   PDF.js draws the insurer's own file, and we mark the line that matters on top of it.
+   On a wide screen it sits beside the plans. On a phone it opens in the pop-up. */
+const wide = matchMedia('(min-width:1000px)');
+let docPicked = false, pdfjs = null;
+const docs = {};
+function openPdf(k) {
+  pdfjs ||= import('./pdf/pdf.min.mjs').then(m => { m.GlobalWorkerOptions.workerSrc = new URL('pdf/pdf.worker.min.mjs', document.baseURI).href; return m; });
+  docs[k] ||= pdfjs.then(m => m.getDocument({ url: `pdf/${k}.pdf`, standardFontDataUrl: new URL('pdf/fonts/', document.baseURI).href, isEvalSupported: false }).promise);
+  return docs[k].catch(e => { delete docs[k]; pdfjs = null; throw e; });
+}
+const TRIM = { care: [.06, .02], niva: [.055, .055], hdfc: [.05, .05] }; // blank side margin to cut from upright pages, so the text is bigger
+const crop = (k, z) => z.width > z.height ? [0, 0] : TRIM[k];
+function lineBoxes(m, items, view, quote) { // where the quoted line sits on the page
+  let all = '', at = -1, want = norm(quote || '');
+  const from = [];
+  items.forEach((it, i) => { [...it.str].forEach((ch, j) => { for (const c of norm(ch)) { all += c; from.push([i, j]); } }); });
+  while (want.length > 11 && (at = all.indexOf(want)) < 0) want = want.slice(0, -8); // the line may run on to the next page
+  if (at < 0) return [];
+  const span = new Map();
+  for (const [i, j] of from.slice(at, at + want.length)) { const r = span.get(i); r ? r[1] = j + 1 : span.set(i, [j, j + 1]); }
+  return [...span].map(([i, [a, b]]) => {
+    if (items[i].str[b] === '%') b++;
+    const it = items[i], t = m.Util.transform(view.transform, it.transform), h = Math.hypot(t[2], t[3]), w = it.width * view.scale, n = it.str.length;
+    return { x: t[4] + w * a / n - 1, y: t[5] - h * .92, w: w * (b - a) / n + 2, h: h * 1.22 };
+  });
+}
+function pdfView(box, more) {
+  let k, doc, m, zoom = 1, leaves = [], target = {}, turn = 0, seen;
+  const no = el('span', { className: 'pno' }), title = el('h3'), pages = el('div', { className: 'pages', tabIndex: 0 }), jump = el('div', { className: 'jump' });
+  const sq = (t, name, fn) => { const b = el('button', { type: 'button', className: 'sq', textContent: t, onclick: fn }); b.setAttribute('aria-label', name); return b; };
+  pages.setAttribute('role', 'region');
+  box.replaceChildren(el('div', { className: 'pdfbar' }, title, el('div', { className: 'row' }, sq('‹', 'Previous page', () => turnTo(now() - 1)), no, sq('›', 'Next page', () => turnTo(now() + 1)), sq('−', 'Smaller', () => resize(zoom / 1.25)), sq('+', 'Bigger', () => resize(zoom * 1.25)), more || null)), jump, pages);
+  const now = () => { const y = pages.scrollTop + pages.clientHeight * .35; let i = leaves.findIndex(l => l.offsetTop + l.offsetHeight > y); return (i < 0 ? leaves.length - 1 : i) + 1; };
+  const count = () => { if (leaves.length) no.textContent = `${now()} of ${leaves.length}`; };
+  const turnTo = n => { const l = leaves[Math.min(Math.max(n, 1), leaves.length) - 1]; if (l) pages.scrollTop = l.offsetTop; };
+  const resize = z => { zoom = Math.min(3, Math.max(.6, z)); const n = now(), part = leaves[n - 1] ? (pages.scrollTop - leaves[n - 1].offsetTop) / leaves[n - 1].offsetHeight : 0; layout(); pages.scrollTop = leaves[n - 1].offsetTop + part * leaves[n - 1].offsetHeight; };
+  pages.addEventListener('scroll', count, { passive: true });
+  function layout() { // an empty sheet for every page. Only the ones in sight are drawn.
+    const id = ++turn, w = pages.clientWidth * zoom, scales = pdfView.sizes[k].map(z => w / (z.width * (1 - crop(k, z)[0] - crop(k, z)[1])));
+    seen?.disconnect();
+    leaves = pdfView.sizes[k].map((z, i) => el('div', { className: 'leaf', style: `width:${w}px;height:${z.height * scales[i]}px` }));
+    pages.replaceChildren(...leaves);
+    seen = new IntersectionObserver(list => { for (const e of list) e.isIntersecting ? draw(e.target) : e.target.replaceChildren(); }, { root: pages, rootMargin: '600px 0px' });
+    leaves.forEach(l => seen.observe(l));
+    async function draw(leaf) {
+      if (leaf.firstChild) return;
+      const n = leaves.indexOf(leaf) + 1, page = await doc.getPage(n), view = page.getViewport({ scale: scales[n - 1] }), cut = crop(k, view)[0] * view.width, sharp = Math.min(devicePixelRatio || 1, 2);
+      if (id !== turn || leaf.firstChild) return;
+      const c = el('canvas', { width: view.width * sharp, height: view.height * sharp, style: `width:${view.width}px;height:${view.height}px;left:${-cut}px` });
+      leaf.append(c);
+      if (n === target.page) for (const b of target.boxes(view)) leaf.append(el('i', { style: `left:${b.x - cut}px;top:${b.y}px;width:${b.w}px;height:${b.h}px` }));
+      await page.render({ canvasContext: c.getContext('2d'), viewport: view, transform: [sharp, 0, 0, sharp, 0, 0] }).promise.catch(() => {});
+    }
+    count();
+    return scales;
+  }
+  async function show(plan, page, quote) {
+    const id = ++turn;
+    title.textContent = `${label(plan)} policy`; pages.setAttribute('aria-label', `${label(plan)} policy PDF`);
+    const spots = pdfSpots(plan);
+    jump.replaceChildren(...spots.map(([t, n, q]) => { const b = el('button', { type: 'button', textContent: t, onclick: () => show(plan, n, q) }); b.setAttribute('aria-pressed', n === page && q === quote); return b; }));
+    if (plan !== k || !doc) { no.textContent = ''; pages.replaceChildren(el('p', { className: 'hint', textContent: 'Opening the PDF…' })); }
+    try {
+      const d = await openPdf(plan), sheet = await d.getPage(page), words = (await sheet.getTextContent()).items.filter(i => i.str);
+      m = await pdfjs; pdfView.sizes[plan] ||= await Promise.all(Array.from({ length: d.numPages }, async (_, i) => (await d.getPage(i + 1)).getViewport({ scale: 1 })));
+      if (id !== turn) return;
+      if (plan !== k) zoom = wide.matches ? 1 : plan === 'care' ? 1.2 : 1.6;
+      k = plan; doc = d; target = { page, boxes: view => lineBoxes(m, words, view, quote) };
+      const scale = layout()[page - 1], view = sheet.getViewport({ scale }), b = target.boxes(view), leaf = leaves[page - 1], cut = crop(k, view)[0] * view.width;
+      pages.scrollTop = leaf.offsetTop + (b.length ? Math.max(0, Math.min(...b.map(x => x.y)) - pages.clientHeight * .3) : 0);
+      pages.scrollLeft = b.length ? Math.min(...b.map(x => x.x)) - cut - 12 : 0;
+      count();
+    } catch (e) {
+      if (id !== turn) return;
+      k = null; console.warn('PDF:', e);
+      pages.replaceChildren(el('p', { className: 'hint' }, 'The PDF didn’t open. ', el('button', { className: 'link', type: 'button', textContent: 'Try again', onclick: () => show(plan, page, quote) })));
+    }
+  }
+  return { show, get at() { return target; } };
+}
+pdfView.sizes = {};
+function pdfSpots(k) { // the lines worth reading before buying: [button, page, line]
+  const h = handAll()[k], p = PLANS[k], on = early() && canEarly(k), his = names(ills());
+  return [on ? [`${cap(his)} from day ${p.day}`, p.page, earlyQ(k)] : null, ['3-year wait', ...WAITQ[k]], ['Deluxe room', ...h.room[3][0]], ['Hidden illness', ...h.hide[3][0]]].filter(Boolean);
+}
+const bigPdf = pdfView($('pgv'));
+const sidePdf = pdfView($('side'), el('button', { type: 'button', className: 'sq', style: 'font-size:15px;padding:0 12px', textContent: 'Full screen', onclick: () => openFull(S.doc) }));
+function openFull(k) { popUp(true, k); $('dlg').showModal(); bigPdf.show(k, ...pdfSpots(k)[0].slice(1)); }
+function drawSide() { if (wide.matches && S.step === 'plans') { const [, page, line] = pdfSpots(S.doc)[0], sig = [S.doc, page, line].join(); if (sig !== drawSide.sig) { drawSide.sig = sig; sidePdf.show(S.doc, page, line); } } }
+function pdfButton(k) {
+  const b = el('button', { className: 'btn', type: 'button', textContent: 'Policy PDF', onclick: () => { if (!wide.matches) return openFull(k); docPicked = true; S.doc = k; drawSide.sig = ''; drawSide(); for (const x of document.querySelectorAll('.plan [data-doc]')) x.setAttribute('aria-pressed', x.dataset.doc === k); } });
+  b.dataset.doc = k; if (wide.matches) b.setAttribute('aria-pressed', S.doc === k);
+  return b;
+}
+wide.onchange = () => { drawSide.sig = ''; if (S.step === 'plans') drawPlans(); };
 
 /* ---------- 5. ask ---------- */
 const linked = () => S.ill.diabetes ? 'diabetes' : S.ill.bp ? 'blood pressure' : '';

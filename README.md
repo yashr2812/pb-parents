@@ -19,7 +19,7 @@ This prototype asks about the illness first. Then it shows three plans instead o
 1. **Who:** who the plan is for, and their age.
 2. **Illness:** describe him in English, Hindi or Hinglish and AI fills in the form, or tap the illness and answer a short pop-up. "Don't know" is always fine.
 3. **Basics:** city, budget and any company cover.
-4. **Plans:** three plans, ranked by simple rules, with the early cover price first and the lower price under it.
+4. **Plans:** three plans, ranked by simple rules, with the early cover price first and the lower price under it. Each plan's real policy PDF opens beside it, at the line that matters.
 5. **Ask AI:** pick a question or type one. Each answer links to the exact line on its policy page.
 6. **Buy:** the date each thing is covered from, the full yearly price, and a last check that no illness is left out. The demo stops before payment and saves nothing.
 
@@ -40,6 +40,7 @@ AI doesn't pick the plans or set the prices. Those follow plain rules. The ready
 | `app.py` | Shows the prototype and limits how much AI each visitor can use |
 | `policy_ai.py` | The three AI jobs, and the check on every policy line |
 | `web/` | The screens, the plan rules and the text of the three policies |
+| `web/pdf/` | The three policy PDFs, and [PDF.js](https://mozilla.github.io/pdf.js/) to show them |
 
 ## Run it on your computer
 
@@ -59,6 +60,6 @@ GEMINI_API_KEY = "your key"
 - Prices are real quotes for one case: a father of 50 in Pune with diabetes on tablets, ₹10 lakh cover, 24 December 2026.
 - It compares three plans, not the whole market.
 - The two claims shown are samples, not real claims.
-- The policy text comes from public documents by Care Health, Niva Bupa and HDFC ERGO, and belongs to them.
+- The policy text and PDFs are public documents by Care Health, Niva Bupa and HDFC ERGO, and belong to them. PDF.js is by Mozilla, under the Apache 2.0 licence.
 
 This is a concept by Yash Raut. It isn't a Policybazaar product, it isn't linked to Policybazaar or any insurer, and it isn't insurance advice.
