@@ -14,6 +14,7 @@ from google import genai
 from policy_ai import POLICIES, answer_question, fill_form, read_policy
 
 REQUESTS_PER_VISITOR = 15
+RULES = (Path(__file__).parent / "policy_ai.py").read_text(encoding="utf-8")  # a change here drops saved answers
 REQUESTS_PER_DAY = 200  # one request can call Gemini twice, so this keeps free use in check
 
 prototype = components.declare_component("pb_parents", path=str(Path(__file__).parent / "web"))
@@ -38,7 +39,7 @@ def day_counter():
 
 
 @st.cache_data(show_spinner=False, max_entries=300)
-def get_answer(kind, plan, words, situation, facts, before):
+def get_answer(kind, plan, words, situation, facts, before, rules):
     """Repeated requests come from the cache and use no quota."""
     client = genai.Client(
         api_key=st.secrets["GEMINI_API_KEY"],
@@ -70,7 +71,7 @@ def reply_to(request):
     st.session_state["asked"] = asked + 1
 
     try:
-        return get_answer(kind, plan, words, text("situation", 500), text("facts", 2000), text("before", 1800))
+        return get_answer(kind, plan, words, text("situation", 500), text("facts", 2000), text("before", 1800), RULES)
     except Exception as problem:
         print("Gemini request failed:", type(problem).__name__, problem)  # visible only in the app's logs
         return {"problem": "The AI is busy right now. Please try again in a minute.", "error": type(problem).__name__}
