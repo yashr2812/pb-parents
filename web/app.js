@@ -52,7 +52,7 @@ function go(step, push = true) {
   for (const b of $('nav').children) b.dataset.s === step ? b.setAttribute('aria-current', 'step') : b.removeAttribute('aria-current');
   if (push && location.hash !== '#' + step) location.hash = step;
   ({ who: drawWho, illness: drawIll, basics: drawBasics, plans: drawPlans, ask: drawExplain })[step]();
-  if (push) scrollTo(0, 0);
+  if (push) $('page').scrollTo(0, 0);
 }
 $('nav').append(...STEPS.map(([k, t], i) => { const b = el('button', { type: 'button', textContent: `${i + 1}. ${t}`, onclick: () => go(k) }); b.dataset.s = k; return b; }));
 for (const b of document.querySelectorAll('[data-go]')) b.onclick = () => go(b.dataset.go);

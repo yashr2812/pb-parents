@@ -11,7 +11,9 @@
 :root{color-scheme:light;--sun:#0065FF;--ink:#253858;--mut:#54627C;--line:#D3DAE6;--soft:#F1F4F9;--cta:#D63C10;--hot:#C2330A;--ok:#137A4F;--okb:#E3F6EC;--warn:#FFF4DC;--pick:#E8F1FF}
 *{box-sizing:border-box;min-width:0}
 [hidden]{display:none!important}
-body{margin:0;background:var(--soft);color:var(--ink);font:17px/1.5 Hind,system-ui,sans-serif;overflow-x:clip}
+html,body{height:100%;overflow:hidden}/* Streamlit's frame can't scroll, so #page does */
+#page{height:100%;overflow:hidden auto;overscroll-behavior:contain}
+body{margin:0;background:var(--soft);color:var(--ink);font:17px/1.5 Hind,system-ui,sans-serif}
 h1,h2,h3,.num{font-family:Poppins,sans-serif;line-height:1.15;margin:0;letter-spacing:-.01em}
 h1{font-size:24px;font-weight:700}h2{font-size:clamp(26px,4vw,36px);font-weight:700;text-wrap:balance}h3{font-size:20px;font-weight:700}
 p{margin:0}button,input,select{font:inherit;color:inherit}
@@ -86,6 +88,7 @@ footer.end{background:var(--ink);color:#fff;font-size:14px;padding-block:20px}
 </style>
 </head>
 <body>
+<div id="page">
 <header><div class="wrap">
 <div class="top"><h1>PB Parents</h1><span>Student concept, not a Policybazaar product</span></div>
 <nav aria-label="Steps" id="nav"></nav>
@@ -136,8 +139,9 @@ footer.end{background:var(--ink);color:#fff;font-size:14px;padding-block:20px}
 <p class="hint" id="mode"></p><div id="log" aria-live="polite"></div>
 </section>
 </main>
+<footer class="end"><div class="wrap"><p>Student concept by Yash Raut. Not made by or linked to Policybazaar or any insurer. A demo, not insurance advice.</p></div></footer>
+</div>
 <dialog id="ild" aria-labelledby="ilh"><form method="dialog" id="ilf"><h3 id="ilh" style="font-size:24px"></h3><p class="lead" id="ilp" style="margin-top:6px"></p><div id="ilq"></div><div class="nxt stick"><button class="btn" type="button" id="ilx">Remove</button><button class="btn go" value="ok">Save</button></div></form></dialog>
 <dialog id="dlg"><div><div class="row" style="justify-content:space-between"><h3 id="pgh"></h3><button class="btn" id="cl">Close</button></div><div id="pgt"></div></div></dialog>
-<footer class="end"><div class="wrap"><p>Student concept by Yash Raut. Not made by or linked to Policybazaar or any insurer. A demo, not insurance advice.</p></div></footer>
 <script src="app.js"></script>
 </body></html>
