@@ -8,7 +8,7 @@ This prototype asks about the illness first. Then it shows three plans instead o
 
 **[Try it live](https://pbparents.streamlit.app/)**
 
-![Three plans, with the policy PDF beside them](images/pdf.png)
+![The policy PDF, opened from a plan at the line about diabetes](images/pdf.png)
 
 ![Ask AI, with questions to pick from](images/ask.png)
 
@@ -21,7 +21,7 @@ This prototype asks about the illness first. Then it shows three plans instead o
 1. **Who:** who the plan is for, and their age.
 2. **Illness:** describe him in English, Hindi or Hinglish and AI fills in the form, or tap the illness and answer a short pop-up. "Don't know" is always fine.
 3. **Basics:** city, budget and any company cover.
-4. **Plans:** three plans, ranked by simple rules, with the early cover price first and the lower price under it. Each plan's real policy PDF opens beside it, at the line that matters.
+4. **Plans:** three plans, ranked by simple rules, with the early cover price first and the lower price under it. Each plan has a PDF icon that opens its real policy, at the line that matters.
 5. **Ask AI:** pick a question or type one. Each answer links to the exact line on its policy page.
 6. **Buy:** the date each thing is covered from, the full yearly price, and a last check that no illness is left out. The demo stops before payment and saves nothing.
 
