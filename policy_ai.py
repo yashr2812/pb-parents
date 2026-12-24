@@ -16,7 +16,7 @@ from collections import Counter
 from pathlib import Path
 
 POLICIES = json.loads((Path(__file__).parent / "web" / "policies.json").read_text(encoding="utf-8"))
-MODEL = "gemini-3.5-flash-lite"
+MODELS = ["gemini-3.5-flash-lite", "gemini-3.1-flash-lite"]  # the second steps in when the first is busy
 PAGES_PER_PLAN = 8  # used when three policies are compared, to keep the request small
 
 INSTRUCTIONS = """You explain Indian health insurance policies to a son or daughter buying for their father. Be exact and plain.
@@ -43,7 +43,7 @@ Rules:
 - Use only the policy pages below. Never use general knowledge about insurance.
 - Give exactly four points, the costliest surprise for this father first. Use his age, his illness and his choices. Skip anything that can't apply to him.
 - Look for waiting periods, shares he must pay, room limits, things never covered, and what cancels the policy. Don't make two points from one rule.
-- title: under 8 words, in plain English. detail: one or two short sentences on what happens to him, with rupees, days or years if the policy gives them. Say only what the line says. If an optional cover shortens a wait, name it.
+- title: under 8 words, in plain English. detail: one or two short sentences on what happens to him, with rupees, days or years if the policy gives them. Say only what the line says. If the early cover option in the known prices shortens a wait, name it and say from which day.
 - text: the policy line behind the point, copied word for word from one page, 8 to 35 words, with no "..." and no edits.
 - headline: one sentence under 18 words that states the costliest surprise itself. Not general advice like "check carefully".
 - Don't repeat his age, city or budget. The buyer knows them.
@@ -218,21 +218,25 @@ def build_request(plans, question, situation, facts, before):
     return "\n\n".join(parts), steps
 
 
-def ask_gemini(client, instructions, text, answer_format, thinking="medium", second_try=False):
-    interaction = client.interactions.create(
-        model=MODEL,
-        system_instruction=instructions,
-        input=text,
-        response_format={"type": "text", "mime_type": "application/json", "schema": answer_format},
-        generation_config={"thinking_level": thinking},  # Flash-Lite barely thinks unless asked to
-        store=False,  # do not keep the conversation on Google's side for later use
-    )
-    try:
-        return json.loads(interaction.output_text or "")
-    except json.JSONDecodeError:
-        if second_try:
-            raise
-        return ask_gemini(client, instructions, text, answer_format, thinking, second_try=True)
+def ask_gemini(client, instructions, text, answer_format, thinking="medium"):
+    """Gemini's answer as a dictionary. If one model is busy or its reply is broken, the next one tries."""
+    for model in MODELS:
+        try:
+            interaction = client.interactions.create(
+                model=model,
+                system_instruction=instructions,
+                input=text,
+                response_format={"type": "text", "mime_type": "application/json", "schema": answer_format},
+                generation_config={"thinking_level": thinking},  # Flash-Lite barely thinks unless asked to
+                store=False,  # do not keep the conversation on Google's side for later use
+            )
+            return json.loads(interaction.output_text or "")
+        except Exception as problem:
+            status = getattr(problem, "status_code", None) or 0
+            busy = status == 429 or status >= 500 or isinstance(problem, json.JSONDecodeError)
+            if not busy or model == MODELS[-1]:
+                raise
+            print(f"{model} failed ({type(problem).__name__}), trying the next model")
 
 
 def ask_with_lines(client, instructions, text, answer_format, field, plans, steps):

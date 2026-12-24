@@ -42,7 +42,7 @@ def get_answer(kind, plan, words, situation, facts, before):
     """Repeated requests come from the cache and use no quota."""
     client = genai.Client(
         api_key=st.secrets["GEMINI_API_KEY"],
-        http_options={"retry_options": {"attempts": 2}},  # the default of five uses up the free quota
+        http_options={"retry_options": {"attempts": 1}},  # policy_ai.py tries a second model instead
     )
     if kind == "fill":
         return fill_form(client, words)
