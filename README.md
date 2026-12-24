@@ -8,7 +8,7 @@ This prototype asks about the illness first. Then it shows three plans instead o
 
 **[Try it live](https://pbparents.streamlit.app/)**
 
-![An answer on the left and the policy page on the right, with the line highlighted](images/ask.png)
+![Ask AI, with questions to pick from](images/ask.png)
 
 | Tell it about him | Three plans, early cover first | Check the dates, then buy |
 |---|---|---|
@@ -20,7 +20,7 @@ This prototype asks about the illness first. Then it shows three plans instead o
 2. **Illness:** describe him in English, Hindi or Hinglish and AI fills in the form, or tap the illness and answer a short pop-up. "Don't know" is always fine.
 3. **Basics:** city, budget and any company cover.
 4. **Plans:** three plans, ranked by simple rules, with the early cover price first and the lower price under it.
-5. **Ask:** questions about the policy, with the exact line highlighted on its page.
+5. **Ask AI:** pick a question or type one. Each answer links to the exact line on its policy page.
 6. **Buy:** the date each thing is covered from, the full yearly price, and a last check that no illness is left out. The demo stops before payment and saves nothing.
 
 ## What the AI does

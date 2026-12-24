@@ -2,7 +2,7 @@
 const $ = id => document.getElementById(id);
 const el = (tag, props = {}, ...kids) => { const n = Object.assign(document.createElement(tag), props); n.append(...kids.filter(k => k != null)); return n; };
 const rs = n => '₹' + Math.round(n).toLocaleString('en-IN');
-const STEPS = [['who', 'Who'], ['illness', 'Illness'], ['basics', 'Basics'], ['plans', 'Plans'], ['ask', 'Ask'], ['buy', 'Buy']];
+const STEPS = [['who', 'Who'], ['illness', 'Illness'], ['basics', 'Basics'], ['plans', 'Plans'], ['ask', 'Ask AI'], ['buy', 'Buy']];
 
 // Prices: quotes seen on Policybazaar, 24 Dec 2026. Father, 50, Pune, diabetes on tablets, 10 lakh cover.
 // accepts: the rule pb AI showed for this exact plan in that session. Not seen for the other two.
@@ -190,7 +190,7 @@ function drawPlans() {
         d && canEarly(r.k) ? el('p', { className: 'low', textContent: e ? `${rs(month(p, false))} if he can wait 3 years` : `${rs(month(p, true))} to cover it from day ${p.day}` }) : null),
       el('p', { className: 'why' }, el('b', { textContent: 'Why this plan? ' }), why(r, i)),
       el('ul', {}, ...[accepts(r.k, p), r.on ? checkLine(r.k, p) : null, r.on ? `${rs(p.add)} a year of this price is for early ${I.length === 1 && I[0] !== 'other' ? names(I) + ' ' : ''}cover. ${p.keep}` : null].filter(Boolean).map(t => el('li', { textContent: t }))),
-      el('div', { className: 'row' }, el('button', { className: 'btn' + (best ? ' go' : ''), type: 'button', textContent: 'Buy this plan', onclick: () => { S.buy = r.k; go('buy'); } }), el('button', { className: 'btn', type: 'button', textContent: 'Ask about it', onclick: () => { S.plan = r.k; go('ask'); } }),
+      el('div', { className: 'row' }, el('button', { className: 'btn' + (best ? ' go' : ''), type: 'button', textContent: 'Buy this plan', onclick: () => { S.buy = r.k; go('buy'); } }), el('button', { className: 'btn', type: 'button', textContent: 'Ask AI about it', onclick: () => { S.plan = r.k; go('ask'); } }),
         d ? el('button', { className: 'link', type: 'button', textContent: `See the policy line, page ${pg}`, onclick: () => openPage(r.k, pg, r.on ? earlyQ(r.k) : 'excluded until the expiry of 36 months') }) : null));
   }));
 }
@@ -209,16 +209,19 @@ function checkQuote(k, page, text) { // is the line really in the policy?
   for (let i = 1; i < P.length; i++) if (norm(P[i - 1] + P[i]).includes(n)) return i;
   return null;
 }
-function openPage(k, page, quote) {
+function openPage(k, page, quote) { // the line with a little text around it. The whole page is one tap away.
   if (!POL?.[k]) return;
-  $('pgh').textContent = `${label(k)}, page ${page}`;
-  $('dlg').showModal(); markLine($('pgt'), k, page, quote)?.scrollIntoView({ block: 'center' });
-}
-function markLine(box, k, page, quote) { // shows a policy page and highlights the line
-  const t = POL[k].pages[page - 1] || ''; box.textContent = '';
+  const t = POL[k].pages[page - 1] || '', box = $('pgt'), all = $('pgall');
   const parts = (quote || '').match(/[\p{L}\p{N}]+/gu), m = parts && t.match(new RegExp(parts.join('[^\\p{L}\\p{N}]*'), 'iu'));
-  if (m) box.append(t.slice(0, m.index), el('mark', { textContent: m[0] }), t.slice(m.index + m[0].length)); else box.textContent = t;
-  return box.querySelector('mark');
+  const draw = near => {
+    if (!m) return void (box.textContent = t);
+    const end = m.index + m[0].length, from = near ? t.lastIndexOf(' ', Math.max(0, m.index - 220)) + 1 : 0, cut = near ? t.indexOf(' ', Math.min(t.length, end + 220)) : -1, to = cut < 0 ? t.length : cut;
+    const tidy = x => near ? x.replace(/\s+/g, ' ') : x; // line breaks from the PDF only matter on the whole page
+    box.replaceChildren((from ? '… ' : '') + tidy(t.slice(from, m.index)), el('mark', { textContent: tidy(m[0]) }), tidy(t.slice(end, to)) + (to < t.length ? ' …' : ''));
+  };
+  $('pgh').textContent = `${label(k)}, page ${page}`;
+  all.hidden = !m; all.onclick = () => { draw(false); all.hidden = true; box.querySelector('mark').scrollIntoView({ block: 'center' }); };
+  draw(true); $('dlg').showModal(); $('dlg').scrollTop = 0;
 }
 $('cl').onclick = () => $('dlg').close();
 const label = k => k === 'all' ? 'All three plans' : PLANS[k]?.short || POL?.[k]?.name || k;
@@ -227,7 +230,7 @@ const label = k => k === 'all' ? 'All three plans' : PLANS[k]?.short || POL?.[k]
 const linked = () => S.ill.diabetes ? 'diabetes' : S.ill.bp ? 'blood pressure' : '';
 const hideQ = () => ['hide', ills().length ? `What if we don’t mention his ${names(ills())}?` : 'What if we leave out an old illness?'];
 const qAll = () => [['best', 'Which plan is best for him, and why?'], ['hernia', 'Which plan pays for a hernia soonest?'], hideQ()];
-const qOne = k => [ills().length ? ['when', `When ${is(ills())} his ${names(ills())} covered?`] : null, linked() ? ['stroke', `He has a stroke in year 1 and the doctor links it to ${linked()}. Will they pay?`] : null, ['hernia', 'He needs a hernia operation in 6 months. Will they pay?'], hideQ(), PLANS[k] && canEarly(k) ? ['stop', 'Can we stop paying the extra later?'] : null, ['room', 'He takes a deluxe room. What do we pay?']].filter(Boolean);
+const qOne = k => [ills().length ? ['when', `When ${is(ills())} his ${names(ills())} covered?`] : null, ['room', 'What do we pay if he takes a deluxe room?'], ['hernia', 'Is a hernia operation covered this year?'], hideQ(), linked() ? ['stroke', `If ${linked()} causes a stroke in year 1, will they pay?`] : null, PLANS[k] && canEarly(k) ? ['stop', 'Can we stop paying the extra later?'] : null].filter(Boolean);
 const PED = 'Expenses related to the treatment of a pre-existing disease (PED) and its direct complications shall be excluded until the expiry of 36 months';
 const VOID = 'policy shall be void and all premium paid thereon shall be forfeited', W24 = 'excluded until the expiry of 24 months of continuous coverage';
 const handAll = () => { const L = linked(); return {
@@ -284,60 +287,62 @@ function bestAnswer() {
 const hand = (k, id) => handAll()[k]?.[id];
 const VERD = { info: '', yes: 'Yes', no: 'No', depends: 'It depends', not_found: 'The policy doesn’t say' };
 
-const drawChips = next => { // what to ask next: the AI's own suggestions first, then ready questions not asked yet
-  const ready = (S.plan === 'all' ? qAll() : qOne(S.plan)).filter(([, t]) => !asked.has(S.plan + t)), later = (live && next || []).filter(t => typeof t === 'string' && t.trim()).slice(0, 3);
-  const read = live && S.plan !== 'all' && !asked.has(S.plan + READ) ? el('button', { type: 'button', className: 'ai', textContent: READ, onclick: () => ask(READ, null, 'read') }) : null;
-  const all = [read, ...later.map(t => el('button', { type: 'button', textContent: t, onclick: () => ask(t) })), ...ready.slice(0, later.length ? 2 : 5).map(([id, t]) => el('button', { type: 'button', textContent: t, onclick: () => ask(t, id) }))].filter(Boolean);
-  $('chips').replaceChildren(...(all.length ? [el('p', { textContent: 'Ask next' }), ...all] : []));
-};
+/* Two states. Start: pick a question or type one. Chat: one column of questions and answers.
+   Each plan keeps its own chat. The policy page opens only when the buyer asks to see it. */
 const READ = 'What could surprise us at claim time?';
-const asked = new Set(), turns = [];
+const chats = {};
+const chat = k => chats[k] ||= { log: el('div'), turns: [], asked: new Set() };
+const pick = (text, onclick, small) => el('button', { type: 'button', className: small ? 'big' : '', onclick }, text, small ? el('small', { textContent: small }) : null);
+const ready = k => (k === 'all' ? qAll() : qOne(k)).filter(([, t]) => !chat(k).asked.has(t));
 function drawExplain() {
-  const keys = ['all'].concat(POL ? Object.keys(POL) : Object.keys(PLANS));
-  radios($('which'), 'which', keys.map(k => [k, label(k)]), S.plan, k => { S.plan = k; drawExplain(); });
-  $('askbuy').hidden = S.plan === 'all'; $('askbuy').textContent = `Buy ${label(S.plan)}`;
-  const Q = S.plan === 'all' ? qAll() : qOne(S.plan), sig = situation();
-  if (sig !== drawExplain.sig) { $('log').replaceChildren(); turns.length = 0; asked.clear(); drawExplain.sig = sig; } // the answers were for other details
-  $('mode').textContent = !POL ? 'Loading the policy documents…' : live ? 'Gemini reads the policy. We check every line it shows. Please don’t type names or phone numbers.' : 'Live AI isn’t connected right now, so only the ready questions work. Their answers were checked by hand.';
-  drawChips();
-  if (POL && !$('log').children.length) ask(Q[0][1], Q[0][0]); else if (POL && S.plan !== 'all' && $('proof').dataset.k !== S.plan) showLine(null, S.plan, 1, '');
+  const keys = (POL ? Object.keys(POL) : Object.keys(PLANS)).concat('all'), k = S.plan, sig = situation();
+  if (sig !== drawExplain.sig) { for (const x in chats) delete chats[x]; drawExplain.sig = sig; } // the answers were for other details
+  const c = chat(k), start = !c.log.children.length;
+  $('s-ask').classList.toggle('start', start);
+  radios($('which'), 'which', keys.map(x => [x, x === 'all' ? 'Compare all' : label(x)]), k, x => { S.plan = x; drawExplain(); });
+  $('log').replaceChildren(c.log);
+  $('askbuy').hidden = k === 'all'; $('askbuy').textContent = `Buy ${label(k)}`;
+  $('asklead').textContent = k === 'all' ? 'Compare the three plans. Answers come from the policies.' : `Ask anything about ${label(k)}. Answers come from the policy.`;
+  $('mode').classList.toggle('on', !live);
+  $('mode').textContent = !POL ? 'Loading the policy documents…' : live ? 'English, Hindi or Hinglish. Please leave out names and phone numbers.' : 'Live AI isn’t connected right now, so only the questions below work.';
+  const four = ready(k).slice(0, 4).map(([id, t]) => pick(t, () => ask(t, id)));
+  if (live && k === 'all') four.push(pick('Which plan charges extra for a deluxe room?', () => ask('Which plan charges extra for a deluxe room?')));
+  $('picks').replaceChildren(...(live && POL && k !== 'all' ? [pick(READ, () => ask(READ, null, 'read'), `AI reads all ${POL[k].pages.length} pages and picks four things to know`)] : []), ...four);
+  drawChips(c.next);
+}
+function drawChips(next) { // three at most: the AI's own suggestions first, then questions not asked yet
+  const k = S.plan, c = chat(k); c.next = next;
+  const list = [...(live && next || []).filter(t => typeof t === 'string' && t.trim() && !c.asked.has(t)).map(t => [t, () => ask(t)]), ...(live && k !== 'all' && !c.asked.has(READ) ? [[READ, () => ask(READ, null, 'read')]] : []), ...ready(k).map(([id, t]) => [t, () => ask(t, id)])].slice(0, 3);
+  $('chips').replaceChildren(...list.map(([t, go]) => pick(t, go)));
+  $('chips').hidden = busy || !list.length;
 }
 $('askbuy').onclick = () => { S.buy = S.plan; go('buy'); };
+$('again').onclick = () => { if (busy) return; delete chats[S.plan]; drawExplain(); $('page').scrollTo(0, 0); };
 
-/* the policy page beside the answer, or in a pop-up on a small screen */
-const wide = matchMedia('(min-width:1001px)');
-function showLine(b, k, page, text) {
-  if (b && !wide.matches) return openPage(k, page, text);
-  for (const x of $('log').querySelectorAll('[aria-current]')) x.removeAttribute('aria-current');
-  b?.setAttribute('aria-current', 'true');
-  const n = POL[k].pages.length, box = $('pft');
-  $('proof').dataset.k = k; $('pfh').textContent = `${label(k)}, page ${page} of ${n}`;
-  $('pfb').disabled = page <= 1; $('pfn').disabled = page >= n;
-  $('pfb').onclick = () => showLine(null, k, page - 1, ''); $('pfn').onclick = () => showLine(null, k, page + 1, '');
-  const m = markLine(box, k, page, text); box.scrollTop = m ? m.offsetTop - box.offsetTop - 60 : 0;
-}
-function lineButton(k, page, text, many) { // one policy line, only if the policy really has it
+function proof(k, page, text, name) { // a link to the line, only if the policy really has it
   const at = checkQuote(k, +page, text);
-  if (!at) return el('p', { className: 'line' }, el('b', { textContent: 'Not found' }), el('span', { textContent: 'The AI quoted a line that isn’t in the policy, so we left it out. Don’t rely on this answer.' }));
-  const b = el('button', { className: 'line', type: 'button', onclick: () => showLine(b, k, at, text) }, el('b', { textContent: `Page ${at}` }), el('span', {}, many ? el('b', { textContent: label(k) + '. ' }) : null, `“${text}”`));
-  b.setAttribute('aria-label', `Show page ${at}: ${text}`);
+  if (!at) return el('p', { className: 'bad', textContent: 'The AI quoted a line that isn’t in the policy, so we left it out. Don’t rely on this answer.' });
+  const b = el('button', { className: 'link', type: 'button', textContent: `${name || 'Page'} ${at}`, onclick: () => openPage(k, at, text) });
+  b.setAttribute('aria-label', `See the line on ${label(k)}, page ${at}`);
   return b;
 }
 function answerCard(k, a, steps) {
-  const box = el('div', { className: 'a' }), many = k === 'all';
-  box.append(el('p', { className: 'verd' }, el('b', { textContent: VERD[a.status] || '' }), (VERD[a.status] ? ' · ' : '') + label(k)), el('h3', { textContent: String(a.answer || '') }));
-  if (a.forHim) box.append(el('h4', { textContent: 'For your father' }), el('p', { className: 'him', textContent: String(a.forHim) }));
-  const lines = (Array.isArray(a.quotes) ? a.quotes : []).filter(q => q?.text).slice(0, 4);
-  if (lines.length) box.append(el('h4', { textContent: 'What the policy says' }), ...lines.map(q => lineButton(many ? q.plan : k, q.page, String(q.text), many)));
-  if (a.status === 'not_found' || a.askPerson) box.append(el('p', { className: 'him', style: 'margin-top:16px', textContent: 'Ask the insurer this in writing before you pay.' }));
+  const box = el('div', { className: 'a' }), many = k === 'all', v = VERD[a.status];
+  box.append(el('h3', { textContent: String(a.answer || '') }));
+  if (v && !['Yes', 'No'].some(w => String(a.answer || '').startsWith(w))) box.prepend(el('p', { className: 'verd', textContent: v }));
+  if (a.forHim) box.append(el('p', { className: 'him', textContent: String(a.forHim) }));
+  const lines = (Array.isArray(a.quotes) ? a.quotes : []).filter(q => q?.text).slice(0, 4).map(q => [many ? q.plan : k, q.page, String(q.text)]);
+  const good = lines.filter(q => checkQuote(q[0], +q[1], q[2]));
+  if (good.length) box.append(el('blockquote', {}, el('p', { textContent: `“${good[0][2]}”` }), el('footer', {}, 'See it in the policy: ', ...good.map(q => proof(...q, many && label(q[0]) + ', page')))));
+  if (good.length < lines.length) box.append(proof(...lines.find(q => !good.includes(q))));
+  if (a.status === 'not_found' || a.askPerson) box.append(el('p', { className: 'him', textContent: 'Ask the insurer this in writing before you pay.' }));
   if (steps?.length) box.append(el('p', { className: 'how', textContent: steps.join('. ') + '.' }));
   return box;
 }
 function reportCard(k, r, steps) {
-  const box = el('div', { className: 'a' }, el('p', { className: 'verd', textContent: label(k) }), el('h3', { textContent: String(r.headline || '') }));
-  box.append(el('ul', { className: 'points' }, ...(r.points || []).slice(0, 5).map(p => el('li', {}, el('b', { className: 't', textContent: String(p.title || '') }), el('span', { textContent: String(p.detail || '') }), lineButton(k, p.page, String(p.text || ''))))));
-  box.append(el('p', { className: 'how', textContent: steps.join('. ') + '.' }));
-  return box;
+  return el('div', { className: 'a' }, el('h3', { textContent: String(r.headline || '') }),
+    el('ol', { className: 'points' }, ...(r.points || []).slice(0, 5).map(p => el('li', {}, el('b', { textContent: String(p.title || '') }), el('p', { textContent: String(p.detail || '') }), proof(k, p.page, String(p.text || ''), 'See page')))),
+    el('p', { className: 'how', textContent: steps.join('. ') + '.' }));
 }
 function facts(k) {
   const p = PLANS[k];
@@ -345,35 +350,32 @@ function facts(k) {
 }
 async function ask(q, id, kind = 'ask') { // a ready question has an id and a hand-checked answer
   if (busy || !POL) return;
-  const k = S.plan, first = !$('log').children.length, m = el('div', { className: 'msg' }, el('p', { className: 'q', textContent: q }));
-  $('log').append(m); asked.add(k + q);
-  const show = (card, next) => {
-    m.append(card); drawChips(next);
-    const b = card.querySelector('button.line'); if (b && wide.matches) b.click();
-    if (!first) $('page').scrollTo({ top: m.offsetTop - 16, behavior: calm() });
-  };
+  const k = S.plan, c = chat(k), first = !c.log.children.length, m = el('div', { className: 'msg' }, el('p', { className: 'q', textContent: q }));
+  c.log.append(m); c.asked.add(q); c.next = null;
+  const here = () => S.step === 'ask' && S.plan === k && chats[k] === c; // still looking at this chat?
+  const toQuestion = () => { if (here()) $('page').scrollTo({ top: first ? 0 : m.offsetTop - 16, behavior: first ? 'auto' : calm() }); };
+  const show = (card, next) => { m.append(card); c.next = next; if (here()) { drawExplain(); toQuestion(); } };
   const found = hand(k, id);
   if (found) {
     const [status, answer, forHim, quotes] = found;
-    turns.push({ k, q, a: answer });
-    return show(answerCard(k, { status, answer, forHim, quotes: quotes.map(x => k === 'all' ? { plan: x[0], page: x[1], text: x[2] } : { page: x[0], text: x[1] }) }, ['Written and checked by hand against the policy']));
+    c.turns.push({ q, a: answer });
+    return show(answerCard(k, { status, answer, forHim, quotes: quotes.map(x => k === 'all' ? { plan: x[0], page: x[1], text: x[2] } : { page: x[0], text: x[1] }) }, ['Checked by hand against the policy']));
   }
-  if (!live) return show(el('div', { className: 'a' }, el('p', { textContent: 'Live AI isn’t connected right now, so typed questions can’t be answered. The ready questions below still work.' })));
-  busy = true; $('chips').replaceChildren();
-  const stop = {}, n = k === 'all' ? '' : POL[k].pages.length;
-  const wait = el('div', { className: 'a' }, el('p', { className: 'verd', textContent: n ? `Reading all ${n} pages of ${label(k)}` : 'Reading the matching pages of all three policies' }), el('div', { className: 'wait' }), el('div', { className: 'wait', style: 'width:70%' }), el('p', { className: 'how' }, 'Every line is checked against the policy before you see it. ', el('button', { className: 'link', type: 'button', textContent: 'Stop', onclick: () => stop.now?.() })));
-  m.append(wait); $('page').scrollTo({ top: m.offsetTop - 16, behavior: calm() });
-  const before = turns.filter(t => t.k === k).slice(-3).map(t => `Question: ${t.q}\nAnswer: ${t.a}`).join('\n').slice(-1800);
+  if (!live) return show(el('div', { className: 'a' }, el('p', { textContent: 'Live AI isn’t connected right now, so typed questions can’t be answered. The ready questions still work.' })));
+  busy = true;
+  const stop = {}, wait = el('div', { className: 'a' }, el('p', { textContent: k === 'all' ? 'Reading the three policies…' : `Reading all ${POL[k].pages.length} pages of ${label(k)}…` }), el('div', { className: 'wait' }), el('div', { className: 'wait', style: 'width:70%' }), el('button', { className: 'link', type: 'button', textContent: 'Stop', onclick: () => stop.now?.() }));
+  m.append(wait); drawExplain(); toQuestion();
+  const before = c.turns.slice(-3).map(t => `Question: ${t.q}\nAnswer: ${t.a}`).join('\n').slice(-1800);
   const reply = await askServer({ kind, plan: k, words: q.slice(0, 400), situation: situation(), facts: (k === 'all' ? Object.keys(PLANS) : [k]).map(j => `${label(j)}: ${facts(j)}`).join('\n'), before }, stop);
   wait.remove(); busy = false;
-  if (reply.problem) { asked.delete(k + q); return show(el('div', { className: 'a' }, el('p', { textContent: reply.problem }), reply.stopped ? null : el('button', { className: 'link', type: 'button', textContent: 'Ask again', onclick: () => { m.remove(); ask(q, id, kind); } }))); }
-  if (reply.report) { turns.push({ k, q, a: [reply.report.headline, ...reply.report.points.map(p => p.title + ': ' + p.detail)].join(' ') }); return show(reportCard(k, reply.report, reply.steps)); }
-  turns.push({ k, q, a: reply.answer.answer });
+  if (reply.problem) { c.asked.delete(q); return show(el('div', { className: 'a' }, el('p', { textContent: reply.problem }), reply.stopped ? null : el('button', { className: 'link', type: 'button', textContent: 'Ask again', onclick: () => { m.remove(); ask(q, id, kind); } }))); }
+  if (reply.report) { c.turns.push({ q, a: [reply.report.headline, ...reply.report.points.map(p => p.title + ': ' + p.detail)].join(' ') }); return show(reportCard(k, reply.report, reply.steps)); }
+  c.turns.push({ q, a: reply.answer.answer });
   show(answerCard(k, reply.answer, reply.steps), reply.answer.next);
 }
 const calm = () => matchMedia('(prefers-reduced-motion:reduce)').matches ? 'auto' : 'smooth';
 const situation = () => `Father, ${S.age} years old, ${S.city}. Illness: ${Object.keys(S.ill).map(k => ILL[k][0] + ' (' + illText(k) + ')').join(', ') || 'none declared'}. Company cover: ${comp()[S.company]}. Wants early cover: ${S.start === 'early' ? 'as early as possible' : 'can wait 3 years'}. Budget: ${S.budget > 5000 ? 'above 1500' : S.budget} rupees a month.`;
-$('askf').onsubmit = e => { e.preventDefault(); const q = $('qbox').value.trim(); if (!q || busy) return; $('qbox').value = ''; ask(q); };
+$('askf').onsubmit = e => { e.preventDefault(); const q = $('qbox').value.trim(); if (!q) return; if (busy) { $('mode').textContent = 'One moment. It’s still on your last question.'; $('mode').classList.add('on'); return; } $('qbox').value = ''; ask(q); };
 
 /* ---------- 6. buy. Stops before payment, and saves nothing. ---------- */
 const EXCL = { care: [72, 'within 30 days from the first policy commencement date shall be excluded except claims arising due to an accident'], niva: [32, 'within 30 days from the first Policy commencement date shall be excluded except claims arising due to an Accident'], hdfc: [32, 'within 30 days from the first Policy commencement date shall be excluded except claims arising due to an accident'] };
