@@ -462,9 +462,10 @@ async function ask(q, id, kind = 'ask') { // a ready question has an id and a ha
   busy = true;
   const stop = {}, wait = el('div', { className: 'a' }, el('p', { textContent: k === 'all' ? 'Reading the three policies…' : `Reading all ${POL[k].pages.length} pages of ${label(k)}…` }), el('div', { className: 'wait' }), el('div', { className: 'wait', style: 'width:70%' }), el('button', { className: 'link', type: 'button', textContent: 'Stop', onclick: () => stop.now?.() }));
   m.append(wait); drawExplain(); toQuestion();
+  const slow = setTimeout(() => { wait.firstChild.textContent = 'Many people are asking right now. Still working on yours…'; }, 14000);
   const before = c.turns.slice(-3).map(t => `Question: ${t.q}\nAnswer: ${t.a}`).join('\n').slice(-1800);
   const reply = await askServer({ kind, plan: k, words: q.slice(0, 400), situation: situation(), facts: (k === 'all' ? Object.keys(PLANS) : [k]).map(j => `${label(j)}: ${facts(j)}`).join('\n'), before }, stop);
-  wait.remove(); busy = false;
+  clearTimeout(slow); wait.remove(); busy = false;
   if (reply.problem) { c.asked.delete(q); return show(el('div', { className: 'a' }, el('p', { textContent: reply.problem }), reply.stopped ? null : el('button', { className: 'link', type: 'button', textContent: 'Ask again', onclick: () => { m.remove(); ask(q, id, kind); } }))); }
   if (reply.report) { c.turns.push({ q, a: [reply.report.headline, ...reply.report.points.map(p => p.title + ': ' + p.detail)].join(' ') }); return show(reportCard(k, reply.report, reply.steps)); }
   c.turns.push({ q, a: reply.answer.answer });
