@@ -1,0 +1,143 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>PB Parents concept prototype</title>
+<meta name="description" content="A clickable product concept for buying health insurance for a parent who already has an illness. It asks about the illness first, recommends three plans with the full price and a reason, and answers questions with the exact policy line and page number. Blue, white and orange, five steps.">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Poppins:wght@500;600;700&family=Hind:wght@400;500;600;700&display=swap">
+<style>
+:root{color-scheme:light;--sun:#0065FF;--ink:#253858;--mut:#54627C;--line:#D3DAE6;--soft:#F1F4F9;--cta:#D63C10;--hot:#C2330A;--ok:#137A4F;--okb:#E3F6EC;--warn:#FFF4DC;--pick:#E8F1FF}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+body{margin:0;background:var(--soft);color:var(--ink);font:17px/1.5 Hind,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3,.num{font-family:Poppins,sans-serif;line-height:1.15;margin:0;letter-spacing:-.01em}
+h1{font-size:24px;font-weight:700}h2{font-size:clamp(26px,4vw,36px);font-weight:700;text-wrap:balance}h3{font-size:20px;font-weight:700}
+p{margin:0}button,input,select{font:inherit;color:inherit}
+.wrap{max-width:980px;margin:auto;padding-inline:max(16px,3vw)}
+header{background:var(--sun);color:#fff}
+.top{display:flex;justify-content:space-between;align-items:center;gap:8px 16px;padding-block:14px 8px;flex-wrap:wrap}
+.top span{font-size:14px;font-weight:500}
+nav{display:flex;gap:2px;overflow-x:auto;scrollbar-width:none}
+nav button{color:#fff;flex:1 0 auto;min-height:46px;border:0;background:none;padding:8px 12px;font-weight:600;border-radius:12px 12px 0 0;cursor:pointer}
+nav button[aria-current=step]{background:var(--soft);color:#0049B8}
+main{padding-block:28px 64px}
+.lead{color:var(--mut);margin-top:8px;max-width:60ch}
+.sheet{background:#fff;border-radius:22px;padding:clamp(20px,4vw,40px);max-width:700px;margin:auto;box-shadow:0 6px 28px #25385812}
+.btn{min-height:50px;border-radius:12px;border:2px solid var(--line);background:#fff;padding:10px 22px;font-weight:600;cursor:pointer}
+.btn.go{background:var(--cta);border-color:var(--cta);color:#fff}
+.btn:disabled{opacity:.5;cursor:default}
+:focus-visible{outline:3px solid #3F6BE8;outline-offset:2px}
+.row{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.nxt{display:grid;grid-template-columns:auto 1fr;gap:12px;margin-top:30px}
+input[type=text],select{width:100%;min-height:50px;border:2px solid var(--line);border-radius:12px;padding:10px 14px;font-size:16px;background:#fff}
+input:disabled{background:var(--soft);color:var(--mut)}
+.f2{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-top:22px}
+label b,legend{font-weight:600;font-size:18px}
+label b{display:block;margin-bottom:6px;font-size:16px}
+fieldset{border:0;padding:0;margin:26px 0 0}legend{padding:0;margin-bottom:10px}
+.opt{display:flex;flex-wrap:wrap;gap:8px}
+.opt label{position:relative;cursor:pointer}.opt input{position:absolute;opacity:0;inset:0}
+.opt span{display:flex;align-items:center;min-height:48px;padding:8px 16px;border:2px solid var(--line);border-radius:12px;background:#fff}
+.opt input:checked+span{border-color:var(--sun);background:var(--pick);color:#0049B8;font-weight:600}
+.opt input:focus-visible+span{outline:3px solid #3F6BE8;outline-offset:2px}
+.ills{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin-top:22px}
+.ills button{min-height:64px;border:2px solid var(--line);border-radius:14px;background:#fff;padding:12px 16px;text-align:left;font-weight:600;cursor:pointer}
+.ills button small{display:block;font-weight:500;color:var(--ok);font-size:14px;line-height:1.35;margin-top:3px}
+.ills button[aria-pressed=true]{border-color:var(--ok);background:#F3FBF7}
+.hint{font-size:14.5px;color:var(--mut);margin-top:8px}
+.note{background:#fff;border:1px solid var(--line);border-radius:12px;padding:12px 16px;margin-top:16px;font-size:16px}
+.you{display:flex;flex-wrap:wrap;gap:4px 14px;align-items:center;margin-top:12px;color:var(--mut)}
+.sw{background:#fff;border-radius:18px;padding:18px 20px;margin:22px 0 0;display:flex;flex-wrap:wrap;gap:12px 20px;align-items:center;justify-content:space-between}
+.sw legend{float:left;margin:0}
+.plan{background:#fff;border:2px solid transparent;border-radius:20px;padding:22px 24px;margin-top:16px;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px 28px;box-shadow:0 4px 18px #25385810}
+.plan.best{border-color:var(--sun)}
+.tag{display:inline-block;background:var(--sun);color:#fff;border-radius:8px;padding:3px 10px;font-size:14px;font-weight:600;margin-bottom:8px}
+.by{color:var(--mut);font-size:15px}
+.when{color:var(--ok);font-weight:600;font-size:18px;margin-top:8px}
+.price{text-align:right}.price .num{font-size:38px;font-weight:700;white-space:nowrap}.price .num small{font:500 16px Hind,sans-serif;color:var(--mut)}
+.price .low{font-size:15px;color:var(--mut)}
+.why{grid-column:1/-1;font-size:17px;border-top:1px solid var(--line);padding-top:12px;margin-top:8px}
+.plan ul{grid-column:1/-1;margin:0;padding-left:20px;color:var(--mut);font-size:16px}
+.plan .row{grid-column:1/-1;margin-top:10px}
+.all{display:block;width:100%;margin-top:16px}
+.cl{background:#fff;border-radius:16px;padding:4px 22px;margin-top:14px}
+.cl article{display:grid;grid-template-columns:104px minmax(0,1fr);gap:2px 16px;padding:18px 0}.cl article+article{border-top:1px solid var(--line)}.cl article>*{grid-column:2}.cl article>b{grid-column:1;grid-row:1/3}
+.cl b{display:block;font-size:18px}.smp{font-size:14.5px;color:var(--mut)}
+.chips{display:flex;flex-wrap:wrap;gap:8px;margin:14px 0}.chips button{border:2px solid var(--line);background:#fff;border-radius:22px;min-height:46px;padding:8px 16px;cursor:pointer;text-align:left}
+.msg{margin-top:18px}.q{background:var(--sun);color:#fff;border-radius:18px 18px 4px 18px;padding:12px 18px;margin-left:auto;width:fit-content;max-width:85%}
+.a{background:#fff;border-radius:4px 18px 18px 18px;padding:18px 20px;margin-top:12px;box-shadow:0 4px 18px #25385810}
+.a h3{margin-bottom:8px;line-height:1.3}.a .him{margin-top:10px}
+.verd{display:block;font-weight:600;font-size:15px;color:var(--mut);margin-bottom:6px}
+blockquote{margin:12px 0 0;background:var(--pick);border-radius:12px;padding:14px 18px;font-size:16px}
+blockquote footer{margin-top:6px;font-size:14.5px;display:flex;flex-wrap:wrap;gap:4px 14px;align-items:center}
+.good{font-weight:600}.bad{color:var(--hot);font-weight:600}
+.link{border:0;background:none;padding:4px 0;min-height:36px;text-decoration:underline;cursor:pointer;font-weight:600;color:#0049B8}
+.steps{font-size:14px;color:var(--mut);margin:0;padding-left:18px}
+.ask{display:grid;grid-template-columns:1fr auto;gap:10px;margin-top:14px}
+dialog{border:0;border-radius:20px;padding:0;width:min(620px,94vw);max-height:90vh;color:var(--ink)}#dlg{width:min(760px,94vw)}dialog::backdrop{background:#17203a99}
+dialog>div,dialog>form{padding:24px}dialog fieldset{margin-top:20px}
+dialog .stick{margin-top:14px;position:sticky;bottom:0;background:#fff;padding-block:10px 18px}
+#pgt{white-space:pre-wrap;font-size:15px;margin-top:14px}mark{background:#FFE58A;padding:2px 0}
+footer.end{background:var(--ink);color:#fff;font-size:14px;padding-block:20px}
+@media(max-width:640px){.f2{grid-template-columns:minmax(0,1fr)}.ills{gap:10px}.ills button{padding:10px 14px;font-size:16px}.plan{grid-template-columns:minmax(0,1fr);padding:18px}.price{text-align:left}.sw{padding:16px}nav{gap:0}nav button{padding-inline:4px;font-size:15px}dialog>form{padding:18px 18px 0}dialog fieldset{margin-top:14px}dialog legend{font-size:17px;margin-bottom:7px}dialog .opt span{min-height:44px;padding:5px 12px;font-size:16px}}
+@media(prefers-reduced-motion:no-preference){.a,.plan{animation:in .25s ease-out}@keyframes in{from{opacity:0;transform:translateY(6px)}}}
+</style>
+</head>
+<body>
+<header><div class="wrap">
+<div class="top"><h1>PB Parents</h1><span>Student concept, not a Policybazaar product</span></div>
+<nav aria-label="Steps" id="nav"></nav>
+</div></header>
+<main class="wrap">
+
+<section id="s-who"><div class="sheet">
+<h2>Who do you want to cover?</h2>
+<div class="opt" id="whobox" style="margin-top:20px"></div>
+<p class="note" id="whonote" role="status" hidden></p>
+<div class="f2"><label><b>Your name</b><input type="text" value="Demo buyer" disabled></label><label><b>Phone</b><input type="text" value="Not asked in this demo" disabled></label>
+<label><b>Father’s age</b><select id="age"></select></label></div>
+<div class="nxt" style="grid-template-columns:1fr"><button class="btn go" data-go="illness">Continue</button></div>
+</div></section>
+
+<section id="s-illness" hidden><div class="sheet">
+<h2>Does your father have any illness?</h2>
+<p class="lead">Tap one and we’ll ask two or three quick questions about it.</p>
+<div class="ills" id="ills"></div>
+<div class="nxt"><button class="btn" data-go="who">Back</button><button class="btn go" data-go="basics" id="illnext">Continue</button></div>
+</div></section>
+
+<section id="s-basics" hidden><div class="sheet">
+<h2>Three last things</h2>
+<label style="display:block;margin-top:24px"><b style="font-size:18px">Which city does he live in?</b><input type="text" id="city" autocomplete="off" maxlength="40"></label>
+<fieldset><legend>What can you pay each month?</legend><div class="opt" id="budget"></div></fieldset>
+<fieldset><legend>Does a company policy cover him today?</legend><div class="opt" id="company"></div></fieldset>
+<div class="nxt"><button class="btn" data-go="illness">Back</button><button class="btn go" data-go="plans">Show his plans</button></div>
+</div></section>
+
+<section id="s-plans" hidden>
+<h2 id="mh"></h2><p class="you"><span id="you"></span><button class="link" data-go="illness">Change</button></p>
+<fieldset class="sw" id="sw"><legend id="swl"></legend><div class="opt" id="start"></div></fieldset>
+<div id="mnote"></div><div id="planbox"></div>
+<button class="btn all" id="all">See all 68 plans</button><p class="note" id="allnote" role="status" hidden>On the real site this opens the full list, ranked by the same answers. This demo has prices for three plans only.</p>
+<div id="claims"><h3 style="margin-top:36px">Claims by people with the same illness</h3>
+<div class="cl"><article><b>Paid</b><p id="cpaid"></p><span class="smp">Sample, not a real claim</span></article>
+<article><b>Refused</b><p id="cno"></p><span class="smp">Sample, not a real claim</span></article></div></div>
+<p class="hint" style="margin-top:20px">Prices are quotes seen on Policybazaar on 24 December 2026: father aged 50, Pune, diabetes on tablets, ₹10 lakh cover. Monthly price is the yearly price divided by 12. The insurer makes the final decision.</p>
+</section>
+
+<section id="s-ask" hidden>
+<h2>Ask anything about the policy</h2>
+<p class="lead">Every answer shows the exact policy line and its page number.</p>
+<div class="opt" id="which" style="margin-top:20px"></div>
+<div class="chips" id="chips"></div>
+<form class="ask" id="askf"><input type="text" id="qbox" aria-label="Your question" placeholder="Type your question in English, Hindi or Hinglish" autocomplete="off"><button class="btn go">Ask</button></form>
+<p class="hint" id="mode"></p><div id="log" aria-live="polite"></div>
+</section>
+</main>
+<dialog id="ild" aria-labelledby="ilh"><form method="dialog" id="ilf"><h3 id="ilh" style="font-size:24px"></h3><p class="lead" id="ilp" style="margin-top:6px"></p><div id="ilq"></div><div class="nxt stick"><button class="btn" type="button" id="ilx">Remove</button><button class="btn go" value="ok">Save</button></div></form></dialog>
+<dialog id="dlg"><div><div class="row" style="justify-content:space-between"><h3 id="pgh"></h3><button class="btn" id="cl">Close</button></div><div id="pgt"></div></div></dialog>
+<footer class="end"><div class="wrap"><p>Student concept by Yash Raut. Not made by or linked to Policybazaar or any insurer. A demo, not insurance advice.</p></div></footer>
+<script src="app.js"></script>
+</body></html>
