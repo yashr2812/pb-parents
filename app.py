@@ -73,7 +73,7 @@ def reply_to(request):
         return get_answer(kind, plan, words, text("situation", 500), text("facts", 2000), text("before", 1800))
     except Exception as problem:
         print("Gemini request failed:", type(problem).__name__, problem)  # visible only in the app's logs
-        return {"problem": "The AI is busy right now. Please try again in a minute."}
+        return {"problem": "The AI is busy right now. Please try again in a minute.", "error": type(problem).__name__}
 
 
 st.set_page_config(page_title="PB Parents: a product concept", layout="wide")

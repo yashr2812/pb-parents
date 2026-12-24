@@ -432,6 +432,7 @@ addEventListener('message', e => {
   if (e.source !== parent || e.data?.type !== 'streamlit:render') return;
   const { live: on, reply } = e.data.args || {};
   if (live !== !!on) { live = !!on; if (S.step === 'ask') drawExplain(); if (S.step === 'illness') drawIll(); }
+  if (reply?.error) console.warn('AI request failed:', reply.error);
   if (reply && waiting[reply.id]) { waiting[reply.id](reply); delete waiting[reply.id]; }
 });
 up('componentReady', { apiVersion: 1 });
