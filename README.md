@@ -8,6 +8,8 @@ This prototype asks about the illness first. Then it shows three plans instead o
 
 **[Try it live](https://pbparents.streamlit.app/)**
 
+![Three plans, with the policy PDF beside them](images/pdf.png)
+
 ![Ask AI, with questions to pick from](images/ask.png)
 
 | Tell it about him | Three plans, early cover first | Check the dates, then buy |
