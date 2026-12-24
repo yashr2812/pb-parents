@@ -2,7 +2,7 @@
 const $ = id => document.getElementById(id);
 const el = (tag, props = {}, ...kids) => { const n = Object.assign(document.createElement(tag), props); n.append(...kids.filter(k => k != null)); return n; };
 const rs = n => '₹' + Math.round(n).toLocaleString('en-IN');
-const STEPS = [['who', 'Who'], ['illness', 'Illness'], ['basics', 'Basics'], ['plans', 'Plans'], ['ask', 'Ask']];
+const STEPS = [['who', 'Who'], ['illness', 'Illness'], ['basics', 'Basics'], ['plans', 'Plans'], ['ask', 'Ask'], ['buy', 'Buy']];
 
 // Prices: quotes seen on Policybazaar, 24 Dec 2026. Father, 50, Pune, diabetes on tablets, 10 lakh cover.
 // accepts: the rule pb AI showed for this exact plan in that session. Not seen for the other two.
@@ -41,7 +41,8 @@ const cap = t => t.replace(/^./, c => c.toUpperCase());
 const is = l => l.length > 1 ? 'are' : 'is';
 const only = k => ills().length === 1 && !!S.ill[k];
 const cov = k => { const o = { yes: [], ask: [], no: [] }; for (const i of ills()) o[LISTED[k][i] || 'no'].push(i); return o; };
-let S = { step: 'who', age: 50, city: 'Pune', budget: 1200, company: 'no', start: 'early', ill: {}, plan: 'care' };
+const START = () => ({ age: 50, city: 'Pune', budget: 1200, company: 'no', start: 'early', ill: {}, none: false, plan: 'care', buy: '' });
+let S = { step: 'who', ...START() };
 let POL = null, live = false, busy = false; // live: Gemini is connected
 
 /* ---------- navigation ---------- */
@@ -51,10 +52,10 @@ function go(step, push = true) {
   for (const [k] of STEPS) $('s-' + k).hidden = k !== step;
   for (const b of $('nav').children) b.dataset.s === step ? b.setAttribute('aria-current', 'step') : b.removeAttribute('aria-current');
   if (push && location.hash !== '#' + step) location.hash = step;
-  ({ who: drawWho, illness: drawIll, basics: drawBasics, plans: drawPlans, ask: drawExplain })[step]();
+  ({ who: drawWho, illness: drawIll, basics: drawBasics, plans: drawPlans, ask: drawExplain, buy: drawBuy })[step]();
   if (push) $('page').scrollTo(0, 0);
 }
-$('nav').append(...STEPS.map(([k, t], i) => { const b = el('button', { type: 'button', textContent: `${i + 1}. ${t}`, onclick: () => go(k) }); b.dataset.s = k; return b; }));
+$('nav').append(...STEPS.map(([k, t], i) => { const b = el('button', { type: 'button', onclick: () => go(k) }, el('i', { style: 'font-style:normal', textContent: `${i + 1}. ` }), t); b.dataset.s = k; return b; }));
 for (const b of document.querySelectorAll('[data-go]')) b.onclick = () => go(b.dataset.go);
 addEventListener('hashchange', () => { const h = location.hash.slice(1); if (h && h !== S.step) go(h, false); });
 const radios = (box, name, items, cur, pick) => box.replaceChildren(...items.map(([v, t]) => el('label', {}, el('input', { type: 'radio', name, value: v, checked: String(cur) === String(v), onchange: () => pick(v) }), el('span', { textContent: t }))));
@@ -77,7 +78,33 @@ function drawIll() {
   const card = (t, on, sub, fn) => { const b = el('button', { type: 'button', onclick: fn }, t, sub ? el('small', { textContent: sub }) : null); b.setAttribute('aria-pressed', on); return b; };
   $('ills').replaceChildren(...keys.map(k => card(ILL[k][0], !!S.ill[k], illText(k), () => openIll(k))), card('None of these', S.none === true, '', () => { S.ill = {}; S.none = true; drawIll(); }));
   $('illnext').disabled = !any && !S.none;
+  $('say').hidden = !live; $('tap').textContent = live ? 'Or tap what he has. We’ll ask two or three quick questions.' : 'Tap one and we’ll ask two or three quick questions about it.';
 }
+/* the buyer describes him, Gemini fills the form, the buyer checks it */
+const fromAI = { since: ['under 1 year', '1 to 5 years', '5 to 10 years', 'over 10 years'], hba1c: ['8 or below', '8.1 to 10', 'above 10'] };
+$('saygo').onclick = async () => {
+  const words = $('saybox').value.trim(); if (!words || busy) return $('saybox').focus();
+  const note = t => { $('saynote').textContent = t; };
+  busy = true; $('saygo').disabled = true; note('Reading what you wrote…');
+  const { form: f, problem } = await askServer({ kind: 'fill', plan: null, words });
+  busy = false; $('saygo').disabled = false;
+  if (problem) return note(problem);
+  const done = [], dk = 'Don’t know', pick = (list, i) => list[i] ?? dk;
+  if (f.age >= 40 && f.age <= 80) { S.age = f.age; done.push('age ' + f.age); }
+  if (f.city) { S.city = String(f.city).slice(0, 40); done.push(S.city); }
+  if (f.companyCover === 'yes' || f.companyCover === 'no') { S.company = f.companyCover; done.push(f.companyCover === 'yes' ? 'has company cover' : 'no company cover'); }
+  const list = (f.illnesses || []).filter(x => ILL[x.id]);
+  for (const x of list) {
+    const a = { since: pick(ILL[x.id][1][0][2], fromAI.since.indexOf(x.since)) }, t = x.treatment;
+    if (x.id === 'diabetes') Object.assign(a, { treat: { tablets: 'Tablets', insulin: 'Insulin', 'food and exercise': 'Food and exercise' }[t] || dk, hba: pick(HBA, fromAI.hba1c.indexOf(x.hba1c)) });
+    else a.treat = ({ tablets: 'Yes', recovered: 'Yes', 'no tablets': 'No', 'food and exercise': 'No', 'not recovered': 'No' })[t] || dk;
+    S.ill[x.id] = a; done.push(x.id === 'other' && x.otherName ? String(x.otherName).slice(0, 40) : NAME[x.id]);
+  }
+  if (list.length) S.none = false; else if (f.saysNoIllness) { S.ill = {}; S.none = true; done.push('no illness'); }
+  drawIll();
+  note(done.length ? `Filled in: ${done.join(', ')}. Check it below, and tap an illness to correct it.` : 'I couldn’t find any details in that. Tap what he has below.');
+};
+
 function openIll(k) {
   const [name, qs] = ILL[k], a = { ...(S.ill[k] || {}) };
   $('ilh').textContent = k === 'surgery' ? 'About his surgery' : k === 'other' ? 'About this illness' : `About his ${name.toLowerCase()}`;
@@ -163,7 +190,7 @@ function drawPlans() {
         d && canEarly(r.k) ? el('p', { className: 'low', textContent: e ? `${rs(month(p, false))} if he can wait 3 years` : `${rs(month(p, true))} to cover it from day ${p.day}` }) : null),
       el('p', { className: 'why' }, el('b', { textContent: 'Why this plan? ' }), why(r, i)),
       el('ul', {}, ...[accepts(r.k, p), r.on ? checkLine(r.k, p) : null, r.on ? `${rs(p.add)} a year of this price is for early ${I.length === 1 && I[0] !== 'other' ? names(I) + ' ' : ''}cover. ${p.keep}` : null].filter(Boolean).map(t => el('li', { textContent: t }))),
-      el('div', { className: 'row' }, el('button', { className: 'btn' + (best ? ' go' : ''), type: 'button', textContent: 'Ask about this plan', onclick: () => { S.plan = r.k; go('ask'); } }),
+      el('div', { className: 'row' }, el('button', { className: 'btn' + (best ? ' go' : ''), type: 'button', textContent: 'Buy this plan', onclick: () => { S.buy = r.k; go('buy'); } }), el('button', { className: 'btn', type: 'button', textContent: 'Ask about it', onclick: () => { S.plan = r.k; go('ask'); } }),
         d ? el('button', { className: 'link', type: 'button', textContent: `See the policy line, page ${pg}`, onclick: () => openPage(r.k, pg, r.on ? earlyQ(r.k) : 'excluded until the expiry of 36 months') }) : null));
   }));
 }
@@ -185,10 +212,13 @@ function checkQuote(k, page, text) { // is the line really in the policy?
 function openPage(k, page, quote) {
   if (!POL?.[k]) return;
   $('pgh').textContent = `${label(k)}, page ${page}`;
-  const t = POL[k].pages[page - 1] || '', box = $('pgt'); box.textContent = '';
+  $('dlg').showModal(); markLine($('pgt'), k, page, quote)?.scrollIntoView({ block: 'center' });
+}
+function markLine(box, k, page, quote) { // shows a policy page and highlights the line
+  const t = POL[k].pages[page - 1] || ''; box.textContent = '';
   const parts = (quote || '').match(/[\p{L}\p{N}]+/gu), m = parts && t.match(new RegExp(parts.join('[^\\p{L}\\p{N}]*'), 'iu'));
   if (m) box.append(t.slice(0, m.index), el('mark', { textContent: m[0] }), t.slice(m.index + m[0].length)); else box.textContent = t;
-  $('dlg').showModal(); box.querySelector('mark')?.scrollIntoView({ block: 'center' });
+  return box.querySelector('mark');
 }
 $('cl').onclick = () => $('dlg').close();
 const label = k => k === 'all' ? 'All three plans' : PLANS[k]?.short || POL?.[k]?.name || k;
@@ -254,78 +284,154 @@ function bestAnswer() {
 const hand = (k, id) => handAll()[k]?.[id];
 const VERD = { info: '', yes: 'Yes', no: 'No', depends: 'It depends', not_found: 'The policy doesn’t say' };
 
+const drawChips = next => { // what to ask next: the AI's own suggestions first, then ready questions not asked yet
+  const ready = (S.plan === 'all' ? qAll() : qOne(S.plan)).filter(([, t]) => !asked.has(S.plan + t)), later = (live && next || []).filter(t => typeof t === 'string' && t.trim()).slice(0, 3);
+  const read = live && S.plan !== 'all' && !asked.has(S.plan + READ) ? el('button', { type: 'button', className: 'ai', textContent: READ, onclick: () => ask(READ, null, 'read') }) : null;
+  const all = [read, ...later.map(t => el('button', { type: 'button', textContent: t, onclick: () => ask(t) })), ...ready.slice(0, later.length ? 2 : 5).map(([id, t]) => el('button', { type: 'button', textContent: t, onclick: () => ask(t, id) }))].filter(Boolean);
+  $('chips').replaceChildren(...(all.length ? [el('p', { textContent: 'Ask next' }), ...all] : []));
+};
+const READ = 'What could surprise us at claim time?';
+const asked = new Set(), turns = [];
 function drawExplain() {
   const keys = ['all'].concat(POL ? Object.keys(POL) : Object.keys(PLANS));
-  $('which').replaceChildren(...keys.map(k => el('label', {}, el('input', { type: 'radio', name: 'which', value: k, checked: S.plan === k, onchange: () => { S.plan = k; drawExplain(); } }), el('span', { textContent: label(k) }))));
-  const Q = S.plan === 'all' ? qAll() : qOne(S.plan), sig = ills().join();
-  if (sig !== drawExplain.sig) { $('log').replaceChildren(); turns.length = 0; drawExplain.sig = sig; } // answers were for another illness
-  $('chips').replaceChildren(...Q.map(([id, t]) => el('button', { type: 'button', textContent: t, onclick: () => ask(t, id) })));
-  if (POL && !$('log').children.length && (S.plan === 'all' || PLANS[S.plan])) ask(Q[0][1], Q[0][0]);
-  $('mode').textContent = !POL ? 'Loading the policy documents…' : live ? 'The ready questions have answers checked by hand. Type your own and Gemini reads the policy to answer it. Please don’t enter personal details.' : 'Live AI isn’t connected right now. The ready questions still work. Their answers were written and checked by hand.';
+  radios($('which'), 'which', keys.map(k => [k, label(k)]), S.plan, k => { S.plan = k; drawExplain(); });
+  $('askbuy').hidden = S.plan === 'all'; $('askbuy').textContent = `Buy ${label(S.plan)}`;
+  const Q = S.plan === 'all' ? qAll() : qOne(S.plan), sig = situation();
+  if (sig !== drawExplain.sig) { $('log').replaceChildren(); turns.length = 0; asked.clear(); drawExplain.sig = sig; } // the answers were for other details
+  $('mode').textContent = !POL ? 'Loading the policy documents…' : live ? 'Gemini reads the policy. We check every line it shows. Please don’t type names or phone numbers.' : 'Live AI isn’t connected right now, so only the ready questions work. Their answers were checked by hand.';
+  drawChips();
+  if (POL && !$('log').children.length) ask(Q[0][1], Q[0][0]); else if (POL && S.plan !== 'all' && $('proof').dataset.k !== S.plan) showLine(null, S.plan, 1, '');
+}
+$('askbuy').onclick = () => { S.buy = S.plan; go('buy'); };
+
+/* the policy page beside the answer, or in a pop-up on a small screen */
+const wide = matchMedia('(min-width:1001px)');
+function showLine(b, k, page, text) {
+  if (b && !wide.matches) return openPage(k, page, text);
+  for (const x of $('log').querySelectorAll('[aria-current]')) x.removeAttribute('aria-current');
+  b?.setAttribute('aria-current', 'true');
+  const n = POL[k].pages.length, box = $('pft');
+  $('proof').dataset.k = k; $('pfh').textContent = `${label(k)}, page ${page} of ${n}`;
+  $('pfb').disabled = page <= 1; $('pfn').disabled = page >= n;
+  $('pfb').onclick = () => showLine(null, k, page - 1, ''); $('pfn').onclick = () => showLine(null, k, page + 1, '');
+  const m = markLine(box, k, page, text); box.scrollTop = m ? m.offsetTop - box.offsetTop - 60 : 0;
+}
+function lineButton(k, page, text, many) { // one policy line, only if the policy really has it
+  const at = checkQuote(k, +page, text);
+  if (!at) return el('p', { className: 'line' }, el('b', { textContent: 'Not found' }), el('span', { textContent: 'The AI quoted a line that isn’t in the policy, so we left it out. Don’t rely on this answer.' }));
+  const b = el('button', { className: 'line', type: 'button', onclick: () => showLine(b, k, at, text) }, el('b', { textContent: `Page ${at}` }), el('span', {}, many ? el('b', { textContent: label(k) + '. ' }) : null, `“${text}”`));
+  b.setAttribute('aria-label', `Show page ${at}: ${text}`);
+  return b;
 }
 function answerCard(k, a, steps) {
-  const st = a.status in VERD ? a.status : 'depends', box = el('div', { className: 'a' });
-  box.append(el('span', { className: 'verd ' + st, textContent: [VERD[st], label(k)].filter(Boolean).join(' · ') }), el('h3', { textContent: String(a.answer || '') }));
-  if (a.forHim) box.append(el('p', { className: 'him', textContent: String(a.forHim) }));
-  let bad = 0;
-  for (const q of (Array.isArray(a.quotes) ? a.quotes : []).slice(0, 4)) {
-    const txt = String(q?.text || ''), qk = k === 'all' ? q?.plan : k, at = checkQuote(qk, +q?.page, txt); if (!txt) continue; if (!at) bad++;
-    box.append(el('blockquote', {}, el('span', { textContent: '“' + txt + '”' }), el('footer', {},
-      at ? el('span', { className: 'good', textContent: `Found in ${k === 'all' ? label(qk) : 'the policy'}, page ${at}` }) : el('span', { className: 'bad', textContent: 'This line wasn’t found in the policy. Don’t rely on it.' }),
-      at ? el('button', { className: 'link', type: 'button', textContent: 'Open the page', onclick: () => openPage(qk, at, txt) }) : null)));
-  }
-  if (st === 'not_found' || bad || a.askPerson) box.append(el('p', { className: 'note', textContent: 'Ask a person before you decide. Send them this: “' + (a.question || '') + '” for ' + label(k) + '.' }));
-  if (steps?.length) box.append(el('details', { style: 'margin-top:12px' }, el('summary', { className: 'hint', style: 'cursor:pointer', textContent: a.hand ? 'How this was made' : 'What the AI read' }), el('ul', { className: 'steps' }, ...steps.map(s => el('li', { textContent: s })))));
+  const box = el('div', { className: 'a' }), many = k === 'all';
+  box.append(el('p', { className: 'verd' }, el('b', { textContent: VERD[a.status] || '' }), (VERD[a.status] ? ' · ' : '') + label(k)), el('h3', { textContent: String(a.answer || '') }));
+  if (a.forHim) box.append(el('h4', { textContent: 'For your father' }), el('p', { className: 'him', textContent: String(a.forHim) }));
+  const lines = (Array.isArray(a.quotes) ? a.quotes : []).filter(q => q?.text).slice(0, 4);
+  if (lines.length) box.append(el('h4', { textContent: 'What the policy says' }), ...lines.map(q => lineButton(many ? q.plan : k, q.page, String(q.text), many)));
+  if (a.status === 'not_found' || a.askPerson) box.append(el('p', { className: 'him', style: 'margin-top:16px', textContent: 'Ask the insurer this in writing before you pay.' }));
+  if (steps?.length) box.append(el('p', { className: 'how', textContent: steps.join('. ') + '.' }));
   return box;
 }
-const turns = [];
+function reportCard(k, r, steps) {
+  const box = el('div', { className: 'a' }, el('p', { className: 'verd', textContent: label(k) }), el('h3', { textContent: String(r.headline || '') }));
+  box.append(el('ul', { className: 'points' }, ...(r.points || []).slice(0, 5).map(p => el('li', {}, el('b', { className: 't', textContent: String(p.title || '') }), el('span', { textContent: String(p.detail || '') }), lineButton(k, p.page, String(p.text || ''))))));
+  box.append(el('p', { className: 'how', textContent: steps.join('. ') + '.' }));
+  return box;
+}
 function facts(k) {
   const p = PLANS[k];
   return `Known facts from outside the policy document (not quotable): for this father, ${p.name} costs ${p.base} rupees a year. These prices come from a quote for diabetes on tablets. The early cover option is "${p.addName}", ${p.add} rupees a year, cover from day ${p.day}. ${p.stopLong}` + (k === 'niva' ? ' The variant quoted is Elite.' : '');
 }
-async function ask(q, id) { // a ready question has an id and a hand-checked answer
+async function ask(q, id, kind = 'ask') { // a ready question has an id and a hand-checked answer
   if (busy || !POL) return;
-  const k = S.plan, m = el('div', { className: 'msg' }, el('p', { className: 'q', textContent: q }));
-  $('log').prepend(m);
-  const found = hand(k, id);
-  const useHand = note => {
-    if (!found) { m.append(el('div', { className: 'a' }, el('p', { textContent: note + (id && !found ? ' There’s no ready-made answer to this one for ' + label(k) + '.' : ' Try one of the ready-made questions above.') }))); return; }
-    const [status, answer, forHim, quotes] = found;
-    m.append(answerCard(k, { status, answer, forHim, question: q, hand: 1, quotes: quotes.map(x => k === 'all' ? { plan: x[0], page: x[1], text: x[2] } : { page: x[0], text: x[1] }) }, ['Written and checked by hand against the policy PDFs. No AI was used for this answer.']));
+  const k = S.plan, first = !$('log').children.length, m = el('div', { className: 'msg' }, el('p', { className: 'q', textContent: q }));
+  $('log').append(m); asked.add(k + q);
+  const show = (card, next) => {
+    m.append(card); drawChips(next);
+    const b = card.querySelector('button.line'); if (b && wide.matches) b.click();
+    if (!first) $('page').scrollTo({ top: m.offsetTop - 16, behavior: calm() });
   };
-  if (found) return useHand('');
-  if (!live) return useHand('Live AI isn’t connected right now, so typed questions can’t be answered.');
-  busy = true;
-  const wait = el('div', { className: 'a' }, el('p', { textContent: 'Reading ' + label(k) + '…' })), stop = {};
-  wait.append(el('button', { className: 'link', type: 'button', textContent: 'Stop', onclick: () => stop.now?.() })); m.append(wait);
-  const last = turns.filter(t => t.k === k).at(-1);
-  const reply = await Promise.race([
-    askServer({ plan: k, question: q.slice(0, 400), situation: situation(), facts: (k === 'all' ? Object.keys(PLANS) : [k]).map(j => `${label(j)}: ${facts(j)}`).join('\n'), before: last ? `${last.q}\n${last.a}`.slice(0, 800) : '' }),
-    new Promise(done => { stop.now = () => done({ stopped: true }); setTimeout(() => done({ problem: 'The AI took too long. Please try again.' }), 90000); })
-  ]);
+  const found = hand(k, id);
+  if (found) {
+    const [status, answer, forHim, quotes] = found;
+    turns.push({ k, q, a: answer });
+    return show(answerCard(k, { status, answer, forHim, quotes: quotes.map(x => k === 'all' ? { plan: x[0], page: x[1], text: x[2] } : { page: x[0], text: x[1] }) }, ['Written and checked by hand against the policy']));
+  }
+  if (!live) return show(el('div', { className: 'a' }, el('p', { textContent: 'Live AI isn’t connected right now, so typed questions can’t be answered. The ready questions below still work.' })));
+  busy = true; $('chips').replaceChildren();
+  const stop = {}, n = k === 'all' ? '' : POL[k].pages.length;
+  const wait = el('div', { className: 'a' }, el('p', { className: 'verd', textContent: n ? `Reading all ${n} pages of ${label(k)}` : 'Reading the matching pages of all three policies' }), el('div', { className: 'wait' }), el('div', { className: 'wait', style: 'width:70%' }), el('p', { className: 'how' }, 'Every line is checked against the policy before you see it. ', el('button', { className: 'link', type: 'button', textContent: 'Stop', onclick: () => stop.now?.() })));
+  m.append(wait); $('page').scrollTo({ top: m.offsetTop - 16, behavior: calm() });
+  const before = turns.filter(t => t.k === k).slice(-3).map(t => `Question: ${t.q}\nAnswer: ${t.a}`).join('\n').slice(-1800);
+  const reply = await askServer({ kind, plan: k, words: q.slice(0, 400), situation: situation(), facts: (k === 'all' ? Object.keys(PLANS) : [k]).map(j => `${label(j)}: ${facts(j)}`).join('\n'), before }, stop);
   wait.remove(); busy = false;
-  if (reply.stopped) return m.append(el('p', { className: 'hint', textContent: 'Stopped.' }));
-  if (reply.problem) return useHand(reply.problem);
-  m.append(answerCard(k, { ...reply.answer, question: q }, reply.steps));
+  if (reply.problem) { asked.delete(k + q); return show(el('div', { className: 'a' }, el('p', { textContent: reply.problem }), reply.stopped ? null : el('button', { className: 'link', type: 'button', textContent: 'Ask again', onclick: () => { m.remove(); ask(q, id, kind); } }))); }
+  if (reply.report) { turns.push({ k, q, a: [reply.report.headline, ...reply.report.points.map(p => p.title + ': ' + p.detail)].join(' ') }); return show(reportCard(k, reply.report, reply.steps)); }
   turns.push({ k, q, a: reply.answer.answer });
+  show(answerCard(k, reply.answer, reply.steps), reply.answer.next);
 }
+const calm = () => matchMedia('(prefers-reduced-motion:reduce)').matches ? 'auto' : 'smooth';
 const situation = () => `Father, ${S.age} years old, ${S.city}. Illness: ${Object.keys(S.ill).map(k => ILL[k][0] + ' (' + illText(k) + ')').join(', ') || 'none declared'}. Company cover: ${comp()[S.company]}. Wants early cover: ${S.start === 'early' ? 'as early as possible' : 'can wait 3 years'}. Budget: ${S.budget > 5000 ? 'above 1500' : S.budget} rupees a month.`;
 $('askf').onsubmit = e => { e.preventDefault(); const q = $('qbox').value.trim(); if (!q || busy) return; $('qbox').value = ''; ask(q); };
+
+/* ---------- 6. buy. Stops before payment, and saves nothing. ---------- */
+const EXCL = { care: [72, 'within 30 days from the first policy commencement date shall be excluded except claims arising due to an accident'], niva: [32, 'within 30 days from the first Policy commencement date shall be excluded except claims arising due to an Accident'], hdfc: [32, 'within 30 days from the first Policy commencement date shall be excluded except claims arising due to an accident'] };
+const TWOYEAR = { care: [71, 'All types of Hernia & Hydrocele'], niva: [32, 'Hernia of any site or type'], hdfc: [31, W24] };
+const HIDE = { care: [80, VOID], niva: [40, VOID], hdfc: [35, VOID] };
+const LOOK = 'free look period of thirty days from date of receipt of the policy document', FREELOOK = { care: [86, LOOK], niva: [35, LOOK], hdfc: [37, LOOK] };
+const inDays = (days, years = 0) => { const d = new Date(); d.setFullYear(d.getFullYear() + years); d.setDate(d.getDate() + days); return d.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }); };
+function coverDates(k) { // [what, note, order, date, policy line]
+  const p = PLANS[k], on = early() && canEarly(k), c = cov(k), his = l => { const t = l.map(x => x === 'other' && ills().length > 1 ? 'other illness' : NAME[x]); return 'His ' + (t.length > 1 ? t.slice(0, -1).join(', ') + ' and ' : '') + t.at(-1); }, rows = [['Accidents', '', 0, inDays(0), EXCL[k]], ['Any new illness', 'After the first 30 days', 31, inDays(30), EXCL[k]], ['Hernia, cataract and other listed operations', 'After 2 years', 730, inDays(0, 2), TWOYEAR[k]]];
+  if (ills().length) {
+    const late = on ? c.no : ills();
+    if (on && c.yes.length) rows.push([his(c.yes), `With ${p.addName}`, p.day, inDays(p.day - 1), [p.page, earlyQ(k)]]);
+    if (on && c.ask.length) rows.push([his(c.ask), `Only if ${p.by} confirms it`, p.day + .5, inDays(p.day - 1), [p.page, earlyQ(k)]]);
+    if (late.length) rows.push([his(late), 'After 3 years', 1095, inDays(0, 3), WAITQ[k]]);
+  }
+  return rows.sort((a, b) => a[2] - b[2]);
+}
+function drawBuy() {
+  const best = rank()[0].k, k = S.buy ||= best, p = PLANS[k], on = early() && canEarly(k), can = ills().length && canEarly(k), I = ills();
+  const line = q => el('button', { className: 'link', type: 'button', textContent: `Page ${q[0]}`, onclick: () => openPage(k, ...q) });
+  const row = (t, note, right, extra) => el('li', {}, el('b', { textContent: t }), el('span', { className: 'd' }, right || ''), note ? el('span', { className: 'hint', textContent: note }) : el('span'), extra || null);
+  radios($('bwhich'), 'bwhich', Object.keys(PLANS).map(x => [x, PLANS[x].short]), k, v => { S.buy = v; drawBuy(); });
+  $('btoday').textContent = inDays(0);
+  $('bdates').replaceChildren(...coverDates(k).map(([t, note, , d, q]) => row(t, note, d, line(q))));
+  const change = (step, name) => { const b = el('button', { className: 'link', type: 'button', textContent: 'Change', onclick: () => go(step) }); b.setAttribute('aria-label', 'Change ' + name); return b; };
+  $('bfacts').replaceChildren(row(`Father, ${S.age}, ${S.city}`, '', change('who', 'age')), ...(I.length ? I.map(x => row(cap(NAME[x]), illText(x), change('illness', NAME[x]))) : [row('No illness', '', change('illness', 'illness'))]));
+  $('bknow').replaceChildren(row('Leave an illness out, and they can cancel the policy and keep the premium', '', line(HIDE[k])), row('Changed your mind? Return it within 30 days of getting the policy', '', line(FREELOOK[k])), ...(breaksRule() ? [row('With his answers, the insurer may ask for tests, charge more or say no')] : []));
+  const pay = el('button', { className: 'btn go', type: 'button', textContent: 'Continue to payment', disabled: true, onclick: endDemo });
+  const money = (t, v, c, b) => el('div', { className: c || '' }, el('dt', {}, t, b ? ' ' : '', b || ''), el('dd', { textContent: v }));
+  const toggle = can ? el('button', { className: 'link', type: 'button', textContent: on ? 'Remove' : 'Add', onclick: () => { S.start = on ? 'wait' : 'early'; drawBuy(); } }) : null;
+  if (toggle) toggle.setAttribute('aria-label', `${on ? 'Remove' : 'Add'} ${p.addName}`);
+  $('bpay').replaceChildren(el('h3', { textContent: p.name }), el('p', { className: 'by', textContent: `${p.by}, ₹10 lakh cover` }),
+    el('dl', { className: 'sum' }, money('Plan', rs(p.base)), can ? money(p.addName, on ? rs(p.add) : `${rs(p.add)} extra`, '', toggle) : null, money('A year', rs(yearly(p, on)), 'tot')),
+    el('p', { className: 'hint', style: 'margin:0', textContent: `That’s ${rs(month(p, on))} a month.` + (S.age !== 50 || !/pune/i.test(S.city) || !only('diabetes') ? ' This is a real quote for a 50-year-old in Pune with diabetes, so his price will differ.' : '') }),
+    el('label', { className: 'tick' }, el('input', { type: 'checkbox', id: 'btrue', onchange: e => { pay.disabled = !e.target.checked; } }), el('span', { textContent: 'His details are correct and no illness is left out.' })), pay);
+}
+function endDemo() {
+  $('bpay').replaceChildren(el('h3', { textContent: 'The demo stops here' }), el('p', { style: 'margin-top:8px', textContent: 'Nothing was bought, and no details were saved. On the real site, payment comes next.' }), el('button', { className: 'btn', type: 'button', textContent: 'Start again', onclick: () => { Object.assign(S, START(), { step: 'who' }); drawExplain.sig = ''; go('who'); } }));
+  $('bpay').setAttribute('tabindex', '-1'); $('bpay').focus();
+}
 
 /* ---------- talk to app.py ----------
    Streamlit shows this page in a frame. A question goes up as the component's value;
    the answer comes back in the next render. */
 const up = (type, more) => parent.postMessage({ isStreamlitMessage: true, type: 'streamlit:' + type, ...more }, '*');
 const waiting = {};
-function askServer(request) {
+function askServer(request, stop = {}) {
   const id = Date.now() + '-' + Math.random().toString(36).slice(2, 8);
   up('setComponentValue', { dataType: 'json', value: { id, ...request } });
-  return new Promise(done => { waiting[id] = done; });
+  return new Promise(done => {
+    waiting[id] = done; stop.now = () => done({ problem: 'Stopped.', stopped: true });
+    setTimeout(() => done({ problem: 'The AI took too long. Please try again.' }), 90000);
+  });
 }
 addEventListener('message', e => {
   if (e.source !== parent || e.data?.type !== 'streamlit:render') return;
   const { live: on, reply } = e.data.args || {};
-  if (live !== !!on) { live = !!on; if (S.step === 'ask') drawExplain(); }
+  if (live !== !!on) { live = !!on; if (S.step === 'ask') drawExplain(); if (S.step === 'illness') drawIll(); }
   if (reply && waiting[reply.id]) { waiting[reply.id](reply); delete waiting[reply.id]; }
 });
 up('componentReady', { apiVersion: 1 });
